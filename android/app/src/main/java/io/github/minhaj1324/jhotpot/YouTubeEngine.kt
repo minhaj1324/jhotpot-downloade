@@ -10,10 +10,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.Stream
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -116,16 +118,36 @@ object YouTubeEngine {
         }
     }
 
+    // Requests YouTube files the way NewPipe's player does: POST with a tiny body, the byte range
+    // in the URL (&range=), a request counter (&rn=), the right User-Agent and, for web-client
+    // URLs, the Origin/Referer headers a browser would send.
+    private val POST_BODY = byteArrayOf(0x78, 0)
+
     private fun fetch(url: String, out: File, onBytes: (Long, Long) -> Unit) {
         val client = NpDownloader.getInstance().client
-        val total = client.newCall(Request.Builder().url(url).head().header("User-Agent", NpDownloader.USER_AGENT).build())
-            .execute().use { it.header("Content-Length")?.toLongOrNull() ?: -1L }
-        val chunk = 4L * 1024 * 1024
+        val ua = if (YoutubeParsingHelper.isVisionOsStreamingUrl(url)) YoutubeParsingHelper.getVisionOsUserAgent(null)
+        else NpDownloader.USER_AGENT
+        val web = YoutubeParsingHelper.isWebStreamingUrl(url)
+        val total = Regex("[?&]clen=(\\d+)").find(url)?.groupValues?.get(1)?.toLongOrNull() ?: -1L
+        val chunk = 2L * 1024 * 1024
         var pos = 0L
+        var rn = 1
         FileOutputStream(out).use { fos ->
             while (true) {
-                val rb = Request.Builder().url(url).header("User-Agent", NpDownloader.USER_AGENT)
-                if (total > 0) rb.header("Range", "bytes=$pos-${minOf(pos + chunk, total) - 1}")
+                var u = url + "&rn=" + rn++
+                if (total > 0) u += "&range=$pos-${minOf(pos + chunk, total) - 1}"
+                val rb = Request.Builder().url(u)
+                    .post(POST_BODY.toRequestBody())
+                    .header("User-Agent", ua)
+                    .header("Accept", "*/*")
+                    .header("Accept-Encoding", "identity")
+                if (web) {
+                    rb.header("Origin", "https://www.youtube.com")
+                        .header("Referer", "https://www.youtube.com/")
+                        .header("Sec-Fetch-Dest", "empty")
+                        .header("Sec-Fetch-Mode", "cors")
+                        .header("Sec-Fetch-Site", "cross-site")
+                }
                 client.newCall(rb.build()).execute().use { r ->
                     if (!r.isSuccessful) throw IOException("YouTube ফাইল দিচ্ছে না (HTTP ${r.code})")
                     r.body!!.byteStream().use { ins ->
