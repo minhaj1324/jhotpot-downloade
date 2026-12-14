@@ -8,6 +8,10 @@ const WASM_SIZE = 32232419; // ffmpeg-core.wasm 0.12.10, unpacked (the CDN sends
 const REPO = 'https://github.com/minhaj1324/jhotpot-downloade';
 const HKEY = 'jhotpot.history.v1';
 const LKEY = 'jhotpot.last.v1';
+const NEWPIPE_APK = 'https://github.com/TeamNewPipe/NewPipe/releases/latest';
+const NEWPIPE_FDROID = 'https://f-droid.org/packages/org.schabi.newpipe/';
+const YT_STUDIO = 'https://studio.youtube.com/';
+const isAndroid = /android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -144,6 +148,14 @@ async function search() {
   }
   input.value = link;
   onInput();
+  if (detect(link) === 'youtube') {
+    // Give the engine status a moment to arrive: with Cobalt set up, YouTube runs on the server.
+    await Promise.race([statusReady, new Promise((r) => setTimeout(r, 1500))]);
+    if (state.engine !== 'cobalt') {
+      showYouTube(link, true);
+      return;
+    }
+  }
   setBusy(true);
   out.innerHTML = `<div class="card loading"><div class="bar wait"><i></i></div><p>${esc(NAMES[detect(link)])} থেকে ফাইল খোঁজা হচ্ছে… সাধারণত ৫–১৫ সেকেন্ড লাগে।</p></div>`;
   const ac = new AbortController();
@@ -189,6 +201,86 @@ function showError(message, code) {
     ? ''
     : '<button type="button" class="btn" data-retry>আবার চেষ্টা করুন</button>';
   out.innerHTML = `<div class="err"><b>${esc(message)}</b>${hint ? `<p>${hint}</p>` : ''}${retry}</div>`;
+}
+
+// ------------------------------------------------------------------ YouTube → NewPipe (Android)
+
+function ytWatchUrl(link) {
+  try {
+    const u = new URL(link);
+    const id = u.hostname.endsWith('youtu.be')
+      ? u.pathname.split('/')[1]
+      : u.searchParams.get('v') ?? u.pathname.match(/\/(?:shorts|embed|live|v)\/([\w-]{11})/)?.[1];
+    return id && /^[\w-]{11}$/.test(id) ? `https://www.youtube.com/watch?v=${id}` : u.href.split('#')[0];
+  } catch {
+    return link;
+  }
+}
+
+// An Android intent link: opens the video in NewPipe, or comes back here with install help if NewPipe is missing.
+function newPipeIntent(link) {
+  const u = new URL(ytWatchUrl(link));
+  const back = new URL(location.pathname, location.origin);
+  back.searchParams.set('np', 'install');
+  back.searchParams.set('yt', u.href);
+  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=org.schabi.newpipe;S.browser_fallback_url=${encodeURIComponent(back.href)};end`;
+}
+
+function showYouTube(link, auto) {
+  const watch = ytWatchUrl(link);
+  addHistory(link, { title: 'YouTube ভিডিও', platform: 'youtube' });
+  state.last = null;
+  const studio = `<p class="np-alt">নিজের চ্যানেলের ভিডিও? <a href="${YT_STUDIO}" target="_blank" rel="noopener">YouTube Studio</a> থেকে অফিসিয়ালি নামাতে পারেন (Content → ⋮ → Download)।</p>`;
+  if (!isAndroid) {
+    out.innerHTML = `<div class="card np">
+      <div class="np-head"><b>YouTube</b><h3>YouTube এখানে সরাসরি নামে না</h3>
+        <p>YouTube আমাদের সার্ভারকে আটকে দেয়। Android ফোনে ঝটপট-এ YouTube লিংক দিলে সেটা ফ্রি NewPipe অ্যাপে খুলে যায়, সেখান থেকে ভিডিও বা অডিও নামানো যায়। iPhone বা কম্পিউটারে NewPipe চলে না।</p></div>
+      <div class="np-body">
+        <a class="btn" href="${esc(watch)}" target="_blank" rel="noopener">YouTube-এ ভিডিওটি দেখুন</a>
+        ${studio}
+      </div></div>`;
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const intent = newPipeIntent(link);
+  const canOpen = auto && (!navigator.userActivation || navigator.userActivation.isActive);
+  out.innerHTML = `<div class="card np"${canOpen ? ' data-opened="auto"' : ''}>
+    <div class="np-head"><b>YouTube</b><h3>${canOpen ? 'NewPipe অ্যাপে খোলা হচ্ছে…' : 'NewPipe অ্যাপে খুলুন'}</h3>
+      <p>YouTube আমাদের সার্ভারকে আটকে দেয়, তাই YouTube ভিডিও নামবে আপনার ফোনের NewPipe অ্যাপ দিয়ে।</p></div>
+    <div class="np-body">
+      <a class="btn red go" id="npOpen" href="${esc(intent)}">${ICON.down}NewPipe-এ খুলুন</a>
+      <ol class="np-steps">
+        <li>NewPipe-এ ভিডিওর নিচে <b>Download</b> চাপুন</li>
+        <li><b>Video</b> বা শুধু গান/কথার জন্য <b>Audio</b> বেছে নিন</li>
+        <li><b>OK</b> চাপুন, ফাইল ফোনে সেভ হয়ে যাবে</li>
+      </ol>
+      <p class="np-alt">NewPipe নেই? <a href="${NEWPIPE_APK}" target="_blank" rel="noopener">ফ্রি ইনস্টল করুন</a></p>
+      ${studio}
+    </div></div>`;
+  out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (canOpen) location.href = intent;
+}
+
+function showNewPipeInstall(yt) {
+  const watch = yt && detect(yt) === 'youtube' ? ytWatchUrl(yt) : null;
+  out.innerHTML = `<div class="card np">
+    <div class="np-head"><b>NewPipe</b><h3>আপনার ফোনে NewPipe নেই</h3>
+      <p>YouTube ভিডিও নামাতে একবার NewPipe ইনস্টল করে নিন। এটা ফ্রি আর ওপেন-সোর্স, তবে Play Store-এ নেই।</p></div>
+    <div class="np-body">
+      <a class="btn red go" href="${NEWPIPE_APK}" target="_blank" rel="noopener">${ICON.down}NewPipe ডাউনলোড করুন</a>
+      <ol class="np-steps">
+        <li>যে পেজ খুলবে তার <b>Assets</b> অংশে <b>NewPipe_v…apk</b> ফাইলটি চাপুন</li>
+        <li>ডাউনলোড শেষে ফাইলটি খুলে <b>Install</b> চাপুন। ফোন অনুমতি চাইলে "এই উৎস থেকে ইনস্টল" চালু করুন</li>
+        <li>ইনস্টল হলে ঝটপট-এ ফিরে নিচের বাটন চাপুন</li>
+      </ol>
+      ${watch ? `<a class="btn" id="npRetry" href="${esc(newPipeIntent(watch))}">NewPipe-এ ভিডিওটি খুলুন</a>` : ''}
+      <p class="np-alt">অন্য উপায়: <a href="${NEWPIPE_FDROID}" target="_blank" rel="noopener">F-Droid</a> থেকেও NewPipe পাওয়া যায়।</p>
+    </div></div>`;
+  if (watch) {
+    input.value = watch;
+    onInput();
+  }
+  out.scrollIntoView({ block: 'start' });
 }
 
 // ------------------------------------------------------------------ results
@@ -517,7 +609,7 @@ else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
 renderHistory();
 onInput();
 updateQuality();
-loadStatus();
+const statusReady = loadStatus();
 
 const params = new URLSearchParams(location.search);
 const shared = extractUrl([params.get('url'), params.get('text'), params.get('title')].filter(Boolean).join(' '));
@@ -525,7 +617,11 @@ if (params.get('mode') === 'audio') {
   state.mode = 'audio';
   $('input[name="mode"][value="audio"]').checked = true;
 }
-if (shared) {
+if (params.get('np') === 'install') {
+  // Came back from an intent link because NewPipe is not installed.
+  showNewPipeInstall(params.get('yt'));
+  history.replaceState(null, '', location.pathname);
+} else if (shared) {
   input.value = shared;
   onInput();
   history.replaceState(null, '', location.pathname);

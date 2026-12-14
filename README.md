@@ -19,7 +19,7 @@ TikTok, Facebook, Instagram, YouTube আর X (Twitter)-এর ভিডিও �
 | Facebook | পাবলিক ভিডিও ও রিল চলে | চলে |
 | Instagram | পাবলিক পোস্ট ও রিল চলে; মাঝে মাঝে Instagram কিছুক্ষণ আটকে দিতে পারে | চলে |
 | X (Twitter) | চলে (সব কোয়ালিটি, ছবি) | চলে |
-| YouTube | চলে না: YouTube ক্লাউড সার্ভার থেকে আসা রিকোয়েস্ট আটকে দেয় | HD সহ চলে |
+| YouTube | সার্ভার থেকে চলে না (YouTube ক্লাউড সার্ভার আটকে দেয়)। Android-এ লিংক দিলে ঝটপট নিজে থেকেই সেটা ফ্রি [NewPipe](https://newpipe.net) অ্যাপে খুলে দেয়, ডাউনলোড হয় সেখান থেকে। NewPipe না থাকলে ইনস্টলের নিয়ম দেখায় | HD সহ চলে |
 
 <a id="youtube"></a>
 
