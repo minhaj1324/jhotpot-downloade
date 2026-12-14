@@ -40,7 +40,7 @@ YouTube Supabase-এর মতো ক্লাউড সার্ভার থ�
 | --- | --- |
 | `index.html`, `app.js` | অ্যাপ (GitHub Pages থেকে চলে) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | ফোনে ইনস্টল, Share মেনু, অফলাইনে খোলা |
-| `vendor/ffmpeg/` | [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (MIT): ব্রাউজারে MP3 বানায়। মূল কনভার্টার (~৩০ MB) প্রথমবার MP3 বানানোর সময় jsDelivr থেকে আসে, তারপর ফোনে জমা থাকে |
+| `vendor/ffmpeg/` | [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) (MIT): ব্রাউজারে MP3 বানায়। মূল কনভার্টার (প্রায় ৭ MB ডাটা) প্রথমবার MP3 বানানোর সময় jsDelivr থেকে আসে, তারপর ফোনে জমা থাকে |
 | `supabase/functions/grab/index.ts` | Supabase Edge Function: লিংক থেকে ফাইল খোঁজে, আর ফাইলগুলো সাইন করা (signed) লিংকে ডাউনলোড করায় |
 | `supabase/migrations/` | ডাউনলোডের লগ টেবিল (`downloads`, RLS চালু) |
 

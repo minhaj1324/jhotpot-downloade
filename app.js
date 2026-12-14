@@ -4,6 +4,7 @@
 
 const API = 'https://bergczezxoimdlqnbwja.supabase.co/functions/v1/grab';
 const CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
+const WASM_SIZE = 32232419; // ffmpeg-core.wasm 0.12.10, unpacked (the CDN sends it compressed, ~7 MB)
 const REPO = 'https://github.com/minhaj1324/jhotpot-downloade';
 const HKEY = 'jhotpot.history.v1';
 const LKEY = 'jhotpot.last.v1';
@@ -260,10 +261,10 @@ function renderResult() {
 
 // ------------------------------------------------------------------ MP3 in the browser (ffmpeg.wasm)
 
-async function fetchBytes(url, onProgress, signal) {
-  const res = await fetch(url, { signal });
+async function fetchBytes(url, onProgress, size) {
+  const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length')) || 0;
+  const total = size || Number(res.headers.get('content-length')) || 0;
   if (!res.body) {
     const b = new Uint8Array(await res.arrayBuffer());
     onProgress?.(b.length, total);
@@ -288,8 +289,8 @@ async function fetchBytes(url, onProgress, signal) {
   return bytes;
 }
 
-async function toBlobURL(url, type, onProgress) {
-  const bytes = await fetchBytes(url, onProgress);
+async function toBlobURL(url, type, onProgress, size) {
+  const bytes = await fetchBytes(url, onProgress, size);
   return URL.createObjectURL(new Blob([bytes], { type }));
 }
 
@@ -300,7 +301,7 @@ function getFFmpeg(onProgress) {
       const { FFmpeg } = await import('./vendor/ffmpeg/index.js');
       const ff = new FFmpeg();
       const coreURL = await toBlobURL(`${CORE}/ffmpeg-core.js`, 'text/javascript');
-      const wasmURL = await toBlobURL(`${CORE}/ffmpeg-core.wasm`, 'application/wasm', onProgress);
+      const wasmURL = await toBlobURL(`${CORE}/ffmpeg-core.wasm`, 'application/wasm', onProgress, WASM_SIZE);
       await ff.load({ coreURL, wasmURL });
       return ff;
     })();
@@ -345,13 +346,11 @@ async function convert(idx, btn) {
     );
     if (bytes.length < 1024) throw new Error('empty');
 
-    set(null, 'কনভার্টার চালু হচ্ছে… (প্রথমবার প্রায় ৩০ MB লাগে, পরে আর লাগবে না)');
-    const ff = await getFFmpeg((got, total) =>
-      set(
-        total && got <= total ? (got / total) * 100 : null,
-        `কনভার্টার লোড হচ্ছে… ${fmtSize(got)}${total && got <= total ? ` / ${fmtSize(total)}` : ''}`,
-      )
-    );
+    set(null, 'কনভার্টার চালু হচ্ছে… (শুধু প্রথমবার, প্রায় ৭ MB ডাটা লাগে)');
+    const ff = await getFFmpeg((got, total) => {
+      const pct = Math.min(100, Math.round((got / total) * 100));
+      set(pct, `কনভার্টার লোড হচ্ছে… ${bn(pct)}% (শুধু প্রথমবার, প্রায় ৭ MB ডাটা)`);
+    });
 
     const inName = `in.${src.ext || 'mp4'}`;
     const onProg = ({ progress }) => {
