@@ -12,6 +12,38 @@ const NEWPIPE_APK = 'https://github.com/TeamNewPipe/NewPipe/releases/latest';
 const NEWPIPE_FDROID = 'https://f-droid.org/packages/org.schabi.newpipe/';
 const YT_STUDIO = 'https://studio.youtube.com/';
 const isAndroid = /android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android';
+const APK_URL = 'https://github.com/minhaj1324/jhotpot-downloade/releases/download/android-latest/jhotpot.apk';
+
+// Inside the Jhotpot Android app, the page can ask the phone to do YouTube downloads and save files.
+const native = window.JhotpotNative;
+const inApp = Boolean(native);
+const nativeCalls = new Map();
+let nativeSeq = 0;
+if (native) {
+  native.onmessage = (e) => {
+    let m;
+    try {
+      m = JSON.parse(e.data);
+    } catch {
+      return;
+    }
+    const call = nativeCalls.get(m.id);
+    if (!call) return;
+    if (m.progress) {
+      call.onProgress?.(m);
+      return;
+    }
+    nativeCalls.delete(m.id);
+    m.ok ? call.resolve(m) : call.reject(new Error(m.error || 'অ্যাপে সমস্যা হয়েছে।'));
+  };
+}
+function callNative(msg, onProgress) {
+  return new Promise((resolve, reject) => {
+    const id = ++nativeSeq;
+    nativeCalls.set(id, { resolve, reject, onProgress });
+    native.postMessage(JSON.stringify({ ...msg, id }));
+  });
+}
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -114,7 +146,7 @@ async function loadStatus() {
     const s = await r.json();
     if (!s.ok) return;
     state.engine = s.engine;
-    $('#ytstar').hidden = $('#ytnote').hidden = s.engine === 'cobalt';
+    if (!inApp) $('#ytstar').hidden = $('#ytnote').hidden = s.engine === 'cobalt';
     updateQuality();
     if (typeof s.total === 'number' && s.total > 0) {
       $('#stats').textContent = `এ পর্যন্ত ${bn(s.total.toLocaleString('en-US'))} বার ডাউনলোড লিংক বের করা হয়েছে · ইঞ্জিন: ${
@@ -148,6 +180,10 @@ async function search() {
   }
   input.value = link;
   onInput();
+  if (detect(link) === 'youtube' && inApp) {
+    await nativeYouTube(link);
+    return;
+  }
   if (detect(link) === 'youtube') {
     // Give the engine status a moment to arrive: with Cobalt set up, YouTube runs on the server.
     await Promise.race([statusReady, new Promise((r) => setTimeout(r, 1500))]);
@@ -174,6 +210,7 @@ async function search() {
     addHistory(link, data);
     renderResult();
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    autoStart();
   } catch (e) {
     showError(
       e.name === 'AbortError'
@@ -201,6 +238,68 @@ function showError(message, code) {
     ? ''
     : '<button type="button" class="btn" data-retry>আবার চেষ্টা করুন</button>';
   out.innerHTML = `<div class="err"><b>${esc(message)}</b>${hint ? `<p>${hint}</p>` : ''}${retry}</div>`;
+}
+
+// ------------------------------------------------------------------ YouTube inside the Android app
+
+async function nativeYouTube(link) {
+  setBusy(true);
+  out.innerHTML = `<div class="card loading"><div class="bar wait"><i></i></div><p>YouTube থেকে খোঁজা হচ্ছে… (প্রথমবার একটু বেশি সময় লাগতে পারে)</p></div>`;
+  try {
+    const data = await callNative({ cmd: 'yt', url: link });
+    state.last = { link, data };
+    addHistory(link, data);
+    renderResult();
+    out.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    autoStart();
+  } catch (e) {
+    showError(e.message, 'native');
+  } finally {
+    setBusy(false);
+  }
+}
+
+const STAGES = { video: 'ভিডিও নামছে', audio: 'অডিও নামছে', download: 'নামছে', merge: 'ভিডিও আর অডিও জোড়া লাগানো হচ্ছে…', save: 'সেভ হচ্ছে…' };
+
+async function nativeDownload(key, btn) {
+  const row = btn.closest('.item');
+  const prog = $('.prog', row);
+  const bar = $('.bar', prog);
+  const fill = $('i', bar);
+  const label = $('small', prog);
+  prog.hidden = false;
+  btn.disabled = true;
+  bar.classList.add('wait');
+  label.textContent = 'শুরু হচ্ছে…';
+  try {
+    const done = await callNative({ cmd: 'ytdl', key }, (m) => {
+      const known = m.total > 0;
+      bar.classList.toggle('wait', !known);
+      if (known) fill.style.width = `${Math.max(2, (m.got / m.total) * 100)}%`;
+      label.textContent = `${STAGES[m.stage] ?? ''}${known ? ` ${fmtSize(m.got)} / ${fmtSize(m.total)}` : ''}`;
+    });
+    bar.classList.remove('wait');
+    fill.style.width = '100%';
+    label.textContent = `সেভ হয়েছে: Downloads/Jhotpot/${done.name}`;
+  } catch (e) {
+    bar.classList.remove('wait');
+    fill.style.width = '0';
+    label.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Opened from another app's Share menu: start the first download straight away.
+const autoMode = new URLSearchParams(location.search).get('auto') === '1';
+let autoUsed = false;
+function autoStart() {
+  if (!autoMode || autoUsed) return;
+  autoUsed = true;
+  const first = $('.list [data-native], .list a.dl', out);
+  if (!first) return;
+  toast('ডাউনলোড নিজে থেকেই শুরু হচ্ছে…');
+  first.click();
 }
 
 // ------------------------------------------------------------------ YouTube → NewPipe (Android)
@@ -255,6 +354,7 @@ function showYouTube(link, auto) {
         <li><b>OK</b> চাপুন, ফাইল ফোনে সেভ হয়ে যাবে</li>
       </ol>
       <p class="np-alt">NewPipe নেই? <a href="${NEWPIPE_APK}" target="_blank" rel="noopener">ফ্রি ইনস্টল করুন</a></p>
+      <p class="np-alt">আরও সহজ: <a href="${APK_URL}">ঝটপট Android অ্যাপ</a> ইনস্টল করলে YouTube ঝটপট-এর ভেতর থেকেই নামবে।</p>
       ${studio}
     </div></div>`;
   out.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -287,6 +387,7 @@ function showNewPipeInstall(yt) {
 
 function convertSource(items) {
   if (state.engine === 'cobalt' && state.mode === 'audio') return null;
+  if (items.some((it) => it.key)) return null; // YouTube in the app: M4A audio is offered instead
   const audio = items.find((it) => it.kind === 'audio' && it.ext !== 'mp3');
   if (audio) return audio;
   const videos = items.filter((it) => it.kind === 'video');
@@ -300,6 +401,13 @@ function itemRow(it) {
     .filter(Boolean)
     .join(' · ');
   const icon = ICON[it.kind] ?? ICON.video;
+  if (it.key) {
+    return `<li class="item">
+    <div class="meta"><b>${icon}${esc(it.label)}</b>${bits ? `<span>${esc(bits)}</span>` : ''}</div>
+    <button type="button" class="btn red" data-native="${esc(it.key)}">${ICON.down}ডাউনলোড</button>
+    <div class="prog" hidden><div class="bar"><i></i></div><small></small></div>
+  </li>`;
+  }
   return `<li class="item">
     <div class="meta"><b>${icon}${esc(it.label)}</b>${bits ? `<span>${esc(bits)}</span>` : ''}</div>
     <a class="btn red dl" href="${esc(it.url)}" rel="noopener">${ICON.down}ডাউনলোড</a>
@@ -402,7 +510,16 @@ function getFFmpeg(onProgress) {
   return ffPromise;
 }
 
-function saveBlob(blob, name) {
+async function saveBlob(blob, name) {
+  if (inApp) {
+    const b64 = await new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1]);
+      r.readAsDataURL(blob);
+    });
+    await callNative({ cmd: 'save', name, mime: blob.type, b64 });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   document.body.append(a);
@@ -468,7 +585,7 @@ async function convert(idx, btn) {
 
     const base = r.title || 'jhotpot';
     const name = `${base.replace(/[^\p{L}\p{N}\p{M} ._()-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 70) || 'jhotpot'}.mp3`;
-    saveBlob(new Blob([mp3], { type: 'audio/mpeg' }), name);
+    await saveBlob(new Blob([mp3], { type: 'audio/mpeg' }), name);
     set(100, `MP3 সেভ হয়েছে (${fmtSize(mp3.length)})। ফোনের Downloads-এ দেখুন।`);
   } catch (e) {
     console.error(e);
@@ -549,6 +666,11 @@ form.addEventListener('change', (e) => {
 });
 
 out.addEventListener('click', (e) => {
+  const nat = e.target.closest('[data-native]');
+  if (nat) {
+    nativeDownload(nat.dataset.native, nat);
+    return;
+  }
   const conv = e.target.closest('[data-convert]');
   if (conv) {
     convert(Number(conv.dataset.convert), conv);
@@ -598,7 +720,14 @@ $('#install').addEventListener('click', async () => {
 });
 window.addEventListener('appinstalled', () => toast('ঝটপট ইনস্টল হয়েছে। হোম স্ক্রিনে দেখুন।'));
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-if (standalone) $('.install').hidden = true;
+if (inApp) {
+  $('.install').hidden = true;
+  $('#ytstar').remove();
+  $('#ytnote').remove();
+} else if (isAndroid) {
+  $('#apk').hidden = false;
+}
+if (standalone || inApp) $('.install').hidden = true;
 else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
   $('#iosHint').hidden = false;
   $('#otherHint').hidden = true;
