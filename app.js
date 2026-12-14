@@ -300,7 +300,7 @@ function autoStart() {
   first.click();
 }
 
-// ------------------------------------------------------------------ YouTube on the website → Jhotpot app
+// ------------------------------------------------------------------ YouTube on the website → Minazuki app
 
 function ytWatchUrl(link) {
   try {
@@ -322,7 +322,7 @@ function showYouTube(link, auto) {
   if (!isAndroid) {
     out.innerHTML = `<div class="card np">
       <div class="np-head"><b>YouTube</b><h3>YouTube এখানে সরাসরি নামে না</h3>
-        <p>YouTube আমাদের সার্ভারকে আটকে দেয়। Android ফোনে Minazuki Downloader অ্যাপ দিয়ে YouTube নামানো যায়। iPhone বা কম্পিউটারের জন্য এখনো অ্যাপ নেই।</p></div>
+        <p>YouTube আমাদের সার্ভারকে আটকে দেয়। Android ফোনে Minazuki Downloader অ্যাপ দিয়ে YouTube নামানো যায়।</p></div>
       <div class="np-body">
         <a class="btn" href="${esc(watch)}" target="_blank" rel="noopener">YouTube-এ ভিডিওটি দেখুন</a>
         ${studio}
@@ -333,8 +333,8 @@ function showYouTube(link, auto) {
   showAppInstall(watch);
 }
 
-// Android website: YouTube downloads need the Jhotpot Android app, so point there.
-function showAppInstall(yt) {
+// Website on Android: YouTube downloads need the Minazuki Downloader app.
+function showAppInstall() {
   out.innerHTML = `<div class="card np">
     <div class="np-head"><b>Minazuki Downloader</b><h3>YouTube নামাতে অ্যাপটি ইনস্টল করুন</h3></div>
     <div class="np-body">
@@ -343,6 +343,355 @@ function showAppInstall(yt) {
   out.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+// ------------------------------------------------------------------ results
+
+function convertSource(items) {
+  if (state.engine === 'cobalt' && state.mode === 'audio') return null;
+  if (items.some((it) => it.key)) return null; // YouTube in the app: M4A audio is offered instead
+  const audio = items.find((it) => it.kind === 'audio' && it.ext !== 'mp3');
+  if (audio) return audio;
+  const videos = items.filter((it) => it.kind === 'video');
+  if (!videos.length) return null;
+  return videos.find((it) => it.convert) ??
+    videos.reduce((a, b) => ((a.size ?? Infinity) <= (b.size ?? Infinity) ? a : b));
+}
+
+function itemRow(it) {
+  const bits = [it.quality && !it.label.includes(it.quality) ? it.quality : '', fmtSize(it.size), it.note]
+    .filter(Boolean)
+    .join(' · ');
+  const icon = ICON[it.kind] ?? ICON.video;
+  if (it.key) {
+    return `<li class="item">
+    <div class="meta"><b>${icon}${esc(it.label)}</b>${bits ? `<span>${esc(bits)}</span>` : ''}</div>
+    <button type="button" class="btn red" data-native="${esc(it.key)}">${ICON.down}ডাউনলোড</button>
+    <div class="prog" hidden><div class="bar"><i></i></div><small></small></div>
+  </li>`;
+  }
+  return `<li class="item">
+    <div class="meta"><b>${icon}${esc(it.label)}</b>${bits ? `<span>${esc(bits)}</span>` : ''}</div>
+    <a class="btn red dl" href="${esc(it.url)}" rel="noopener">${ICON.down}ডাউনলোড</a>
+    ${it.direct ? `<a class="alt" href="${esc(it.direct)}" target="_blank" rel="noreferrer noopener">না নামলে বিকল্প লিংক</a>` : ''}
+  </li>`;
+}
+
+function convertRow(src, idx) {
+  const fromAudio = src.kind === 'audio';
+  return `<li class="item conv" data-conv="${idx}">
+    <div class="meta"><b>${ICON.audio}${fromAudio ? 'MP3 বানিয়ে সেভ' : 'ভিডিওর অডিও MP3'}</b>
+      <span>${fromAudio ? `${esc(src.ext.toUpperCase())} থেকে MP3, ১৯২ kbps` : 'ভিডিও থেকে শুধু শব্দ আলাদা করে MP3, ১৯২ kbps'} · আপনার ফোনেই বানানো হবে</span></div>
+    <button type="button" class="btn red" data-convert="${idx}">${ICON.down}MP3</button>
+    <div class="prog" hidden><div class="bar"><i></i></div><small></small></div>
+  </li>`;
+}
+
+function renderResult() {
+  const r = state.last?.data;
+  if (!r) return;
+  const order = state.mode === 'audio' ? { audio: 0, video: 1, image: 2 } : { video: 0, image: 1, audio: 2 };
+  const items = r.items.map((it, i) => ({ ...it, i })).sort((a, b) => order[a.kind] - order[b.kind] || a.i - b.i);
+  const rows = items.map(itemRow);
+  const src = convertSource(r.items);
+  if (src) {
+    const row = convertRow(src, r.items.indexOf(src));
+    const hasMp3 = r.items.some((it) => it.kind === 'audio' && it.ext === 'mp3');
+    if (state.mode !== 'audio') rows.push(row);
+    else if (!hasMp3) rows.unshift(row);
+    else rows.splice(items.filter((it) => it.kind === 'audio').length, 0, row);
+  }
+  const tags = [
+    `<b>${esc(NAMES[r.platform] ?? r.platform)}</b>`,
+    r.author ? esc(r.author) : '',
+    r.duration ? fmtDur(r.duration) : '',
+    r.engine === 'cobalt' ? 'Cobalt' : '',
+  ].filter(Boolean);
+  const pname = esc(NAMES[r.platform] ?? '');
+  const thumb = r.thumb
+    ? `<img src="${esc(r.thumb)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.parentNode.classList.add('fail');this.remove()">`
+    : '';
+  out.innerHTML = `<div class="card">
+    <div class="head">
+      <div class="thumb${thumb ? '' : ' fail'}" data-name="${pname}">${thumb}</div>
+      <div><h3>${esc(r.title || 'নাম নেই')}</h3><div class="tags">${tags.map((t) => `<span>${t}</span>`).join('')}</div></div>
+    </div>
+    <ul class="list">${rows.join('')}</ul>
+    ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
+  </div>`;
+}
+
+// ------------------------------------------------------------------ MP3 in the browser (ffmpeg.wasm)
+
+async function fetchBytes(url, onProgress, size) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const total = size || Number(res.headers.get('content-length')) || 0;
+  if (!res.body) {
+    const b = new Uint8Array(await res.arrayBuffer());
+    onProgress?.(b.length, total);
+    return b;
+  }
+  const reader = res.body.getReader();
+  const parts = [];
+  let got = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    onProgress?.(got, total);
+  }
+  const bytes = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) {
+    bytes.set(p, o);
+    o += p.length;
+  }
+  return bytes;
+}
+
+async function toBlobURL(url, type, onProgress, size) {
+  const bytes = await fetchBytes(url, onProgress, size);
+  return URL.createObjectURL(new Blob([bytes], { type }));
+}
+
+let ffPromise = null;
+function getFFmpeg(onProgress) {
+  if (!ffPromise) {
+    ffPromise = (async () => {
+      const { FFmpeg } = await import('./vendor/ffmpeg/index.js');
+      const ff = new FFmpeg();
+      const coreURL = await toBlobURL(`${CORE}/ffmpeg-core.js`, 'text/javascript');
+      const wasmURL = await toBlobURL(`${CORE}/ffmpeg-core.wasm`, 'application/wasm', onProgress, WASM_SIZE);
+      await ff.load({ coreURL, wasmURL });
+      return ff;
+    })();
+    ffPromise.catch(() => (ffPromise = null));
+  }
+  return ffPromise;
+}
+
+async function saveBlob(blob, name) {
+  if (inApp) {
+    const b64 = await new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).split(',')[1]);
+      r.readAsDataURL(blob);
+    });
+    await callNative({ cmd: 'save', name, mime: blob.type, b64 });
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 120000);
+}
+
+async function convert(idx, btn) {
+  const r = state.last?.data;
+  const src = r?.items[idx];
+  if (!src || state.converting) {
+    if (state.converting) toast('আগের MP3 বানানো শেষ হোক, তারপর আবার চাপুন।');
+    return;
+  }
+  const row = btn.closest('.item');
+  const prog = $('.prog', row);
+  const bar = $('.bar', prog);
+  const fill = $('i', bar);
+  const label = $('small', prog);
+  const set = (pct, text) => {
+    bar.classList.toggle('wait', pct == null);
+    if (pct != null) fill.style.width = `${Math.max(2, Math.min(100, pct))}%`;
+    label.textContent = text;
+  };
+  state.converting = true;
+  btn.disabled = true;
+  prog.hidden = false;
+  try {
+    set(0, 'ফাইল আনা হচ্ছে…');
+    const bytes = await fetchBytes(src.url, (got, total) =>
+      set(total ? (got / total) * 100 : null, `ফাইল আনা হচ্ছে… ${fmtSize(got)}${total ? ` / ${fmtSize(total)}` : ''}`)
+    );
+    if (bytes.length < 1024) throw new Error('empty');
+
+    set(null, 'কনভার্টার চালু হচ্ছে… (শুধু প্রথমবার, প্রায় ৭ MB ডাটা লাগে)');
+    const ff = await getFFmpeg((got, total) => {
+      const pct = Math.min(100, Math.round((got / total) * 100));
+      set(pct, `কনভার্টার লোড হচ্ছে… ${bn(pct)}% (শুধু প্রথমবার, প্রায় ৭ MB ডাটা)`);
+    });
+
+    const inName = `in.${src.ext || 'mp4'}`;
+    const onProg = ({ progress }) => {
+      if (progress >= 0 && progress <= 1) set(progress * 100, `MP3 বানানো হচ্ছে… ${bn(Math.round(progress * 100))}%`);
+    };
+    set(null, 'MP3 বানানো হচ্ছে…');
+    ff.on('progress', onProg);
+    await ff.writeFile(inName, bytes);
+    const code = await ff.exec([
+      '-i', inName, '-vn', '-map', '0:a:0?', '-c:a', 'libmp3lame', '-b:a', '192k',
+      '-metadata', `title=${(r.title || '').slice(0, 120)}`, '-id3v2_version', '3', 'out.mp3',
+    ]);
+    ff.off('progress', onProg);
+    let mp3 = null;
+    try {
+      mp3 = await ff.readFile('out.mp3');
+    } catch {
+      mp3 = null;
+    }
+    await ff.deleteFile(inName).catch(() => {});
+    await ff.deleteFile('out.mp3').catch(() => {});
+    if (code !== 0 || !mp3 || mp3.length < 1024) throw new Error('noaudio');
+
+    const base = r.title || 'jhotpot';
+    const name = `${base.replace(/[^\p{L}\p{N}\p{M} ._()-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 70) || 'jhotpot'}.mp3`;
+    await saveBlob(new Blob([mp3], { type: 'audio/mpeg' }), name);
+    set(100, `MP3 সেভ হয়েছে (${fmtSize(mp3.length)})। ফোনের Downloads-এ দেখুন।`);
+  } catch (e) {
+    console.error(e);
+    set(0, e.message === 'noaudio' ? 'এই ভিডিওতে কোনো শব্দ পাওয়া যায়নি।' : 'MP3 বানানো যায়নি। আবার চেষ্টা করুন, না হলে ভিডিওটি ডাউনলোড করে নিন।');
+    bar.classList.remove('wait');
+  } finally {
+    state.converting = false;
+    btn.disabled = false;
+  }
+}
+
+// ------------------------------------------------------------------ history
+
+function addHistory(link, d) {
+  const list = read(localStorage, HKEY, []).filter((x) => x.url !== link);
+  list.unshift({ url: link, title: d.title, p: d.platform, t: Date.now() });
+  write(localStorage, HKEY, list.slice(0, 12));
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = read(localStorage, HKEY, []);
+  $('#hist').hidden = !list.length;
+  $('#histList').innerHTML = list
+    .map((x, i) => `<li><button type="button" data-h="${i}"><b>${esc(NAMES[x.p] ?? '')}</b><span>${esc(x.title || x.url)}</span></button></li>`)
+    .join('');
+}
+
+// ------------------------------------------------------------------ events
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  search();
+});
+
+input.addEventListener('input', onInput);
+input.addEventListener('paste', () =>
+  setTimeout(() => {
+    onInput();
+    const link = extractUrl(input.value);
+    if (link && detect(link)) search();
+  }, 0)
+);
+
+$('#clear').addEventListener('click', () => {
+  input.value = '';
+  onInput();
+  input.focus();
+});
+
+$('#paste').addEventListener('click', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    const link = extractUrl(text) ?? text.trim();
+    if (!link) {
+      toast('ক্লিপবোর্ডে কোনো লিংক নেই। আগে ভিডিওর লিংক কপি করুন।');
+      return;
+    }
+    input.value = link;
+    onInput();
+    if (detect(link)) search();
+  } catch {
+    input.focus();
+    toast('বক্সে লম্বা চাপ দিয়ে Paste করুন।');
+  }
+});
+
+form.addEventListener('change', (e) => {
+  if (e.target.name === 'mode') {
+    state.mode = e.target.value;
+    updateQuality();
+    if (state.last && !state.busy) state.engine === 'cobalt' ? search() : renderResult();
+  }
+  if (e.target.id === 'q') {
+    state.q = e.target.value;
+    if (state.last && state.engine === 'cobalt' && !state.busy) search();
+  }
+});
+
+out.addEventListener('click', (e) => {
+  const nat = e.target.closest('[data-native]');
+  if (nat) {
+    nativeDownload(nat.dataset.native, nat);
+    return;
+  }
+  const conv = e.target.closest('[data-convert]');
+  if (conv) {
+    convert(Number(conv.dataset.convert), conv);
+    return;
+  }
+  if (e.target.closest('[data-retry]')) {
+    search();
+    return;
+  }
+  if (e.target.closest('a.dl')) toast('ডাউনলোড শুরু হচ্ছে… ফোনের নোটিফিকেশন বা Downloads দেখুন।');
+});
+
+$('#histList').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-h]');
+  if (!b) return;
+  const x = read(localStorage, HKEY, [])[Number(b.dataset.h)];
+  if (!x) return;
+  input.value = x.url;
+  onInput();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  search();
+});
+
+$('#clearHist').addEventListener('click', () => {
+  try {
+    localStorage.removeItem(HKEY);
+  } catch {
+    // ignore
+  }
+  renderHistory();
+});
+
+// install as an app
+let installEvent = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvent = e;
+  $('#install').hidden = false;
+  $('#otherHint').hidden = true;
+});
+$('#install').addEventListener('click', async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  await installEvent.userChoice.catch(() => null);
+  installEvent = null;
+  $('#install').hidden = true;
+});
+window.addEventListener('appinstalled', () => toast('Minazuki Downloader ইনস্টল হয়েছে। হোম স্ক্রিনে দেখুন।'));
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (inApp) {
+  $('.install').hidden = true;
+  $('#ytstar').remove();
+  $('#ytnote').remove();
+} else if (isAndroid) {
+  $('#apk').hidden = false;
+}
+if (standalone || inApp) $('.install').hidden = true;
+else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+  $('#iosHint').hidden = false;
+  $('#otherHint').hidden = true;
+}
 
 // ------------------------------------------------------------------ start
 
@@ -358,8 +707,8 @@ if (params.get('mode') === 'audio') {
   $('input[name="mode"][value="audio"]').checked = true;
 }
 if (params.get('np') === 'install') {
-  // Old NewPipe links point here; show the Jhotpot app instead.
-  showAppInstall(params.get('yt'));
+  // Old NewPipe links point here; show the app download instead.
+  showAppInstall();
   history.replaceState(null, '', location.pathname);
 } else if (shared) {
   input.value = shared;
