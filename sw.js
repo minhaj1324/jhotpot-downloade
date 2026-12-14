@@ -1,7 +1,7 @@
 // ঝটপট service worker: keeps the app shell offline-ready and caches the MP3 converter
 // (ffmpeg.wasm core, ~30 MB) after its first use. API calls and downloads are never cached.
 
-const SHELL = 'jhotpot-shell-v1';
+const SHELL = 'jhotpot-shell-v2';
 const CORE = 'jhotpot-core-v1';
 const FILES = [
   './',
