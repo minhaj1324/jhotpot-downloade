@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ঝটপট</string>
-    <string name="share_label">ঝটপট দিয়ে ডাউনলোড</string>
+    <string name="app_name">Minazuki Downloader</string>
+    <string name="share_label">Minazuki দিয়ে ডাউনলোড</string>
 </resources>

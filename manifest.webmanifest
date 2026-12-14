@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "ঝটপট — ভিডিও আর অডিও ডাউনলোডার",
-  "short_name": "ঝটপট",
+  "name": "Minazuki Downloader",
+  "short_name": "Minazuki",
   "description": "TikTok, Facebook, Instagram, YouTube আর X-এর ভিডিও আর অডিও (MP3) ডাউনলোড করুন।",
   "lang": "bn",
   "start_url": "./",

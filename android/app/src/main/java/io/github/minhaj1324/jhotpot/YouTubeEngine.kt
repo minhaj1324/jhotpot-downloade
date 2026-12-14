@@ -90,7 +90,7 @@ object YouTubeEngine {
             .put("items", items)
     }
 
-    /** Downloads one item and saves it to Downloads/Jhotpot. Returns the file name. */
+    /** Downloads one item and saves it to Downloads/Minazuki. Returns the file name. */
     fun download(ctx: Context, key: String, progress: (String, Long, Long) -> Unit): String {
         val plan = plans[key] ?: throw IOException("লিংকের মেয়াদ শেষ। আবার খুঁজুন।")
         val dir = File(ctx.cacheDir, "dl").apply { mkdirs() }
@@ -194,13 +194,13 @@ object YouTubeEngine {
         muxer.release()
     }
 
-    /** Copies a finished file into the public Downloads/Jhotpot folder. */
+    /** Copies a finished file into the public Downloads/Minazuki folder. */
     fun save(ctx: Context, src: File, name: String, mime: String): String {
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
                 put(MediaStore.Downloads.MIME_TYPE, mime)
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Jhotpot")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Minazuki")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
@@ -212,7 +212,7 @@ object YouTubeEngine {
             return name
         }
         @Suppress("DEPRECATION")
-        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Jhotpot").apply { mkdirs() }
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Minazuki").apply { mkdirs() }
         var f = File(dir, name)
         var i = 1
         while (f.exists()) {

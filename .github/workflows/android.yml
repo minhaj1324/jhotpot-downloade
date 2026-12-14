@@ -1,4 +1,4 @@
-# Builds the Jhotpot Android app and publishes it as jhotpot.apk on the "android-latest" release.
+# Builds the Minazuki Downloader Android app and publishes it on the "android-latest" release.
 name: Android app
 on:
   push:
@@ -48,8 +48,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk jhotpot.apk
+          cp android/app/build/outputs/apk/release/app-release.apk minazuki-downloader.apk
+          cp minazuki-downloader.apk jhotpot.apk
           gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest jhotpot.apk \
-            --title "ঝটপট Android অ্যাপ" \
-            --notes "সর্বশেষ বিল্ড #${GITHUB_RUN_NUMBER}। ফোনে jhotpot.apk নামিয়ে ইনস্টল করুন।"
+          gh release create android-latest minazuki-downloader.apk jhotpot.apk \
+            --title "Minazuki Downloader Android অ্যাপ" \
+            --notes "সর্বশেষ বিল্ড #${GITHUB_RUN_NUMBER}। ফোনে minazuki-downloader.apk নামিয়ে ইনস্টল করুন।"

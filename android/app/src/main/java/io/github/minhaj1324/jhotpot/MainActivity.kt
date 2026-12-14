@@ -111,10 +111,10 @@ class MainActivity : Activity() {
         val req = DownloadManager.Request(Uri.parse(url))
             .setTitle(name)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Jhotpot/$name")
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Minazuki/$name")
         mime?.let { req.setMimeType(it) }
         (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-        Toast.makeText(this, "ডাউনলোড শুরু হয়েছে: Downloads/Jhotpot", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "ডাউনলোড শুরু হয়েছে: Downloads/Minazuki", Toast.LENGTH_SHORT).show()
     }
 
     // ------------------------------------------------------------ messages from the web app

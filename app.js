@@ -1,4 +1,4 @@
-// ঝটপট — ভিডিও আর অডিও ডাউনলোডার
+// Minazuki Downloader — ভিডিও আর অডিও ডাউনলোডার
 // Talks to the Supabase Edge Function "grab", shows the files it finds, and can turn a video
 // into MP3 inside the browser with ffmpeg.wasm (loaded only when someone asks for it).
 
@@ -10,7 +10,7 @@ const HKEY = 'jhotpot.history.v1';
 const LKEY = 'jhotpot.last.v1';
 const YT_STUDIO = 'https://studio.youtube.com/';
 const isAndroid = /android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android';
-const APK_URL = 'https://github.com/minhaj1324/jhotpot-downloade/releases/download/android-latest/jhotpot.apk';
+const APK_URL = 'https://github.com/minhaj1324/jhotpot-downloade/releases/download/android-latest/minazuki-downloader.apk';
 
 // Inside the Jhotpot Android app, the page can ask the phone to do YouTube downloads and save files.
 const native = window.JhotpotNative;
@@ -322,7 +322,7 @@ function showYouTube(link, auto) {
   if (!isAndroid) {
     out.innerHTML = `<div class="card np">
       <div class="np-head"><b>YouTube</b><h3>YouTube এখানে সরাসরি নামে না</h3>
-        <p>YouTube আমাদের সার্ভারকে আটকে দেয়। Android ফোনে ঝটপট অ্যাপ দিয়ে YouTube নামানো যায়। iPhone বা কম্পিউটারের জন্য এখনো অ্যাপ নেই।</p></div>
+        <p>YouTube আমাদের সার্ভারকে আটকে দেয়। Android ফোনে Minazuki Downloader অ্যাপ দিয়ে YouTube নামানো যায়। iPhone বা কম্পিউটারের জন্য এখনো অ্যাপ নেই।</p></div>
       <div class="np-body">
         <a class="btn" href="${esc(watch)}" target="_blank" rel="noopener">YouTube-এ ভিডিওটি দেখুন</a>
         ${studio}
@@ -335,18 +335,10 @@ function showYouTube(link, auto) {
 
 // Android website: YouTube downloads need the Jhotpot Android app, so point there.
 function showAppInstall(yt) {
-  const watch = yt && detect(yt) === 'youtube' ? ytWatchUrl(yt) : null;
   out.innerHTML = `<div class="card np">
-    <div class="np-head"><b>ঝটপট অ্যাপ</b><h3>YouTube নামাতে ঝটপট অ্যাপ লাগবে</h3>
-      <p>ওয়েবসাইট থেকে YouTube নামে না। ঝটপট Android অ্যাপে YouTube সহ সব সাইটের ভিডিও আর অডিও ভেতর থেকেই নামে। অ্যাপটা ফ্রি।</p></div>
+    <div class="np-head"><b>Minazuki Downloader</b><h3>YouTube নামাতে অ্যাপটি ইনস্টল করুন</h3></div>
     <div class="np-body">
-      <a class="btn red go" href="${APK_URL}">${ICON.down}ঝটপট অ্যাপ ডাউনলোড করুন</a>
-      <ol class="np-steps">
-        <li>ডাউনলোড শেষে <b>jhotpot.apk</b> ফাইলটি খুলে <b>Install</b> চাপুন। ফোন অনুমতি চাইলে "এই উৎস থেকে ইনস্টল" চালু করুন</li>
-        <li>ঝটপট অ্যাপ খুলে YouTube লিংক দিন</li>
-        <li>অথবা YouTube-এ <b>Share</b> চাপুন, তালিকা থেকে <b>ঝটপট</b> বেছে নিন। ডাউনলোড নিজে থেকেই শুরু হবে</li>
-      </ol>
-      ${watch ? `<p class="np-alt">ভিডিওর লিংক: <a href="${esc(watch)}" target="_blank" rel="noopener">${esc(watch)}</a></p>` : ''}
+      <a class="btn red go" href="${APK_URL}">${ICON.down}Minazuki Downloader ডাউনলোড করুন</a>
     </div></div>`;
   out.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
