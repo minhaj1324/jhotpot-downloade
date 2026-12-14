@@ -288,17 +288,8 @@ async function nativeDownload(key, btn) {
   }
 }
 
-// Opened from another app's Share menu: start the first download straight away.
-const autoMode = new URLSearchParams(location.search).get('auto') === '1';
-let autoUsed = false;
-function autoStart() {
-  if (!autoMode || autoUsed) return;
-  autoUsed = true;
-  const first = $('.list [data-native], .list a.dl', out);
-  if (!first) return;
-  toast('ডাউনলোড নিজে থেকেই শুরু হচ্ছে…');
-  first.click();
-}
+// Shared links only show the choices; nothing downloads until the user taps a button.
+function autoStart() {}
 
 // ------------------------------------------------------------------ YouTube on the website → Minazuki app
 
